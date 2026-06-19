@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demir Çelik İSG Simülasyonu V2 | Erdemir Mühendislik</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&family=Inter:wght@400;600;800&display=swap');
+  body { background-color: #020617; color: #e2e8f0; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+  .mono { font-family: 'Fira Code', monospace; }
+  .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); border: 1px solid rgba(51, 65, 85, 0.5); }
+  .choice-btn {
+    width: 100%; text-align: left; padding: 1rem 1.25rem; margin-bottom: 0.6rem;
+    background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem;
+    transition: all 0.2s ease; cursor: pointer; color: #cbd5e1; font-size: 0.95rem;
+  }
+  .choice-btn:hover { background: #334155; border-color: #f59e0b; color: #fbbf24; transform: translateX(6px); }
+  .choice-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .stat-bar { transition: width 0.5s ease; }
+  #log-panel { font-size: 11px; line-height: 1.4; }
+  .toast {
+    position: fixed; top: 20px; right: 20px; z-index: 100;
+    padding: 1rem 1.25rem; border-radius: 0.75rem; max-width: 380px;
+    transform: translateX(420px); transition: transform 0.4s ease;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+  .toast.show { transform: translateX(0); }
+  .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+</style>
+</head>
+<body class="min-h-screen p-2 md:p-6">
+
+<!-- TOAST -->
+<div id="toast" class="toast glass border-l-4"></div>
+
+<div id="game-root" class="max-w-7xl mx-auto">
+
+  <!-- HEADER -->
+  <div class="flex justify-between items-center mb-4 px-2">
+    <div>
+      <h1 class="text-amber-500 font-bold text-lg tracking-wider mono">⚙ ERDEMİR ISG SİMÜLATÖRÜ v2.0</h1>
+      <p class="text-[10px] text-slate-500 mono">İSDEMİR SAHASI / VARDİYA DENETİMİ</p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="saveGame()" class="text-[11px] mono bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded">💾 KAYDET</button>
+      <button onclick="resetGame()" class="text-[11px] mono bg-red-900 hover:bg-red-800 text-red-200 px-3 py-1.5 rounded">↻ SIFIRLA</button>
+    </div>
+  </div>
+
+  <!-- SKOR TABLOSU -->
+  <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
+    <div class="glass p-3 rounded-xl border-l-4 border-l-green-500">
+      <p class="text-[10px] text-slate-500 uppercase font-bold mono">GÜVENLİK</p>
+      <div class="flex justify-between items-center">
+        <span id="safety-val" class="text-xl font-bold text-green-400 mono">100</span>
+        <div class="w-16 bg-slate-800 h-1.5 rounded-full"><div id="safety-bar" class="stat-bar bg-green-500 h-full w-full rounded-full"></div></div>
+      </div>
+    </div>
+    <div class="glass p-3 rounded-xl border-l-4 border-l-blue-500">
+      <p class="text-[10px] text-slate-500 uppercase font-bold mono">PROJE</p>
+      <div class="flex justify-between items-center">
+        <span id="progress-val" class="text-xl font-bold text-blue-400 mono">100</span>
+        <div class="w-16 bg-slate-800 h-1.5 rounded-full"><div id="progress-bar" class="stat-bar bg-blue-500 h-full w-full rounded-full"></div></div>
+      </div>
+    </div>
+    <div class="glass p-3 rounded-xl border-l-4 border-l-yellow-500">
+      <p class="text-[10px] text-slate-500 uppercase font-bold mono">YASAL RİSK</p>
+      <div class="flex justify-between items-center">
+        <span id="legal-val" class="text-xl font-bold text-yellow-500 mono">0</span>
+        <div class="w-16 bg-slate-800 h-1.5 rounded-full"><div id="legal-bar" class="stat-bar bg-yellow-500 h-full w-0 rounded-full"></div></div>
+      </div>
+    </div>
+    <div class="glass p-3 rounded-xl border-l-4 border-l-cyan-500">
+      <p class="text-[10px] text-slate-500 uppercase font-bold mono">İTİBAR</p>
+      <div class="flex justify-between items-center">
+        <span id="rep-val" class="text-xl font-bold text-cyan-400 mono">50</span>
+        <div class="w-16 bg-slate-800 h-1.5 rounded-full"><div id="rep-bar" class="stat-bar bg-cyan-500 h-full w-1/2 rounded-full"></div></div>
+      </div>
+    </div>
+    <div class="glass p-3 rounded-xl border-l-4 border-l-purple-500">
+      <p class="text-[10px] text-slate-500 uppercase font-bold mono">SAHNE</p>
+      <span id="step-val" class="text-xl font-bold text-purple-400 mono">1 / 60</span>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <!-- SOL PANEL -->
+    <div class="lg:col-span-1 space-y-3">
+      <div id="scene-img" class="h-48 rounded-xl bg-cover bg-center border border-slate-700 shadow-2xl flex items-end transition-all duration-500"
+           style="background-image: linear-gradient(180deg, rgba(2,6,23,0) 30%, rgba(2,6,23,0.95) 100%), url('https://images.unsplash.com/photo-1516937941344-00b4e0337589?q=80&w=800');">
+        <div class="p-3 w-full">
+          <p id="loc-tag" class="text-amber-400 text-[10px] font-bold uppercase tracking-widest mono">LOKASYON: NİZAMİYE</p>
+          <p id="chapter-tag" class="text-slate-300 text-xs mt-1 font-semibold">BÖLÜM 1 — SAHA GİRİŞİ</p>
+        </div>
+      </div>
+
+      <!-- ENVANTER -->
+      <div class="glass p-3 rounded-xl">
+        <p class="text-[10px] text-slate-500 mb-2 uppercase font-bold tracking-widest mono">🎒 EKİPMAN ENVANTERİ</p>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-800/60 p-2 rounded">
+            <div class="text-lg">📟</div>
+            <p class="text-[9px] text-slate-400">Gaz Det.</p>
+            <p id="inv-gas" class="text-xs font-bold text-green-400 mono">VAR</p>
+          </div>
+          <div class="bg-slate-800/60 p-2 rounded">
+            <div class="text-lg">🔒</div>
+            <p class="text-[9px] text-slate-400">LOTO</p>
+            <p id="inv-loto" class="text-xs font-bold text-green-400 mono">3</p>
+          </div>
+          <div class="bg-slate-800/60 p-2 rounded">
+            <div class="text-lg">⛑️</div>
+            <p class="text-[9px] text-slate-400">PPE</p>
+            <p id="inv-ppe" class="text-xs font-bold text-green-400 mono">5</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- LOG -->
+      <div class="glass p-3 rounded-xl h-56 flex flex-col">
+        <p class="text-[10px] text-slate-500 mb-2 border-b border-slate-800 pb-1 uppercase font-bold tracking-widest mono">📋 SAHA DENETİM GÜNLÜĞÜ</p>
+        <div id="log-panel" class="flex-grow overflow-y-auto space-y-1 text-slate-400 mono">
+          <div>&gt; Terminal hazır. Denetim yetkisi doğrulandı.</div>
+          <div>&gt; Vardiya başlıyor: 08:00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HİKAYE PANELİ -->
+    <div class="lg:col-span-2">
+      <div class="glass p-5 md:p-8 rounded-2xl shadow-2xl min-h-[560px] flex flex-col">
+        <div class="mb-6">
+          <h2 id="story-title" class="text-amber-500 text-xs font-bold mb-3 tracking-[0.2em] uppercase border-b border-amber-900/30 pb-2 mono">BÖLÜM 1: SAHA GİRİŞİ</h2>
+          <div id="story-text" class="text-base md:text-lg leading-relaxed text-slate-100 font-medium">Yükleniyor...</div>
+        </div>
+        <div id="choice-container" class="mt-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="text-center text-[10px] text-slate-600 mt-4 mono">© 2026 Erdemir Mühendislik · Eğitim amaçlı simülasyondur · v2.0</p>
+</div>
+
+<script>
+/* ========================================================
+   GAME STATE
+   ======================================================== */
+const initialState = {
+  safety: 100,
+  progress: 100,
+  legal: 0,
+  reputation: 50,
+  fatigue: 0,
+  inventory: { gas: true, loto: 3, ppe: 5 },
+  flags: {},
+  currentScene: 'intro_1',
+  visited: [],
+  criticalErrors: [],
+  goodCalls: 0,
+  badCalls: 0
+};
+let state = JSON.parse(JSON.stringify(initialState));
+
+/* ========================================================
+   GÖRSEL HARİTASI
+   ======================================================== */
+const unitImages = {
+  'NİZAMİYE':       'https://images.unsplash.com/photo-1565017228812-b15bb47fffe5?q=80&w=800',
+  'YÜKSEK FIRIN':   'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800',
+  'ÇELİKHANE':      'https://images.unsplash.com/photo-1565043666747-69f6646db940?q=80&w=800',
+  'HADDEHANE':      'https://images.unsplash.com/photo-1581094271901-8022df4466f9?q=80&w=800',
+  'KOK FABRİKASI':  'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800',
+  'LİMAN':          'https://images.unsplash.com/photo-1605281317010-fe5ffe798166?q=80&w=800',
+  'ENERJİ':         'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=800',
+  'SAHA OFİSİ':     'https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=800'
+};
+
+/* ========================================================
+   SAHNELER (60+ el yazımı)
+   I: impact { s, p, l, r, f }  -> safety, progress, legal, reputation, fatigue
+   ======================================================== */
+const scenes = {
+
+  /* ====== BÖLÜM 1: NİZAMİYE ====== */
+  intro_1: {
+    chapter: 1, title: "VARDİYA BAŞLANGICI", loc: "NİZAMİYE", unit: "NİZAMİYE",
+    text: "Saat 08:00. Erdemir Mühendislik adına İsdemir sahasına geldin. Müteahhit firma 'X-YAPI' bugün Yüksek Fırın-1'in gaz temizleme ünitelerinde planlı revizyon yapacak. Nizamiyede 40 personel ve 6 araç bekliyor. Saha giriş listesini kontrol ediyorsun: 5 personelin İSG temel eğitim sertifikası süresi geçmiş.",
+    choices: [
+      { text: "Sertifikası geçersiz 5 kişiyi içeri alma. Tamamlasınlar sonra girsinler.", next: 'intro_2a',
+        impact: { s: 8, p: -8, l: -2, r: 5, f: 1 },
+        feedback: { type: "good", title: "Doğru karar", msg: "6331 Sayılı Kanun ve İSG-İP yönetmeliğine göre geçersiz sertifika ile saha girişi yasaktır. Bu durum müteahhidin sorumluluğudur." } },
+      { text: "Sorumluluk müteahhitte, hepsini içeri al. İş gecikmesin.", next: 'intro_2b',
+        impact: { s: -15, p: 10, l: 20, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Yanlış karar", msg: "Süresi dolmuş sertifika = eğitimsiz işçi statüsünde. Olası kazada ana yüklenici (Erdemir) müteselsil sorumludur." } },
+      { text: "Sahada online sertifika sorgulaması yap, gerçekten eksik olanları geri çevir.", next: 'intro_2c',
+        impact: { s: 5, p: -3, l: 0, r: 8, f: 2 },
+        feedback: { type: "good", title: "İyi karar", msg: "İSG-KATİP sorgulaması ile durumu netleştirmek, hem hak kaybını önler hem riski azaltır." } }
+    ]
+  },
+
+  intro_2a: {
+    chapter: 1, title: "GİRİŞ TOPLANTISI", loc: "NİZAMİYE - TOOLBOX", unit: "NİZAMİYE",
+    text: "35 kişiyle Toolbox Talk (saha öncesi günlük İSG toplantısı) yapıyorsun. Müteahhit şefi hızlı bitirip işe başlamak istiyor. Toplantıda LOTO prosedürünü ve sıcak çalışma izinlerini hatırlatman gerekiyor.",
+    choices: [
+      { text: "5 dakikada hızlı geç, asıl işe odaklanalım.", next: 'intro_3',
+        impact: { s: -10, p: 5, l: 5, r: -3, f: 0 },
+        feedback: { type: "bad", title: "Riskli", msg: "Toolbox Talk kısa kesilirse işçiler günün özel risklerini içselleştiremez. Konsantrasyon kazasında en sık nedendir." } },
+      { text: "15 dakika ayır, LOTO + sıcak çalışma + CO maruziyetini anlat.", next: 'intro_3',
+        impact: { s: 15, p: -5, l: -3, r: 5, f: 3 },
+        feedback: { type: "good", title: "Doğru karar", msg: "Yüksek Fırın çevresinde CO en kritik tehlikedir. Günlük hatırlatma kazaları ciddi oranda azaltır." } },
+      { text: "Müteahhit kendi toolbox'ını yapsın, sen denetlersin.", next: 'intro_3',
+        impact: { s: 0, p: 2, l: 3, r: 0, f: 1 },
+        feedback: { type: "neutral", title: "Kabul edilebilir", msg: "Yasal olarak müteahhidin sorumluluğu var, ama ana yüklenici denetimini ihmal ederse risk artar." } }
+    ]
+  },
+
+  intro_2b: {
+    chapter: 1, title: "İLK UYARI", loc: "NİZAMİYE", unit: "NİZAMİYE",
+    text: "Hepsini içeri aldın. İSG Müdürü Ali Bey seni telefonla aradı: 'Saha kamerasından gördüm, sertifika kontrolü atlanmış. Bu hatayı bir daha yapma.' Resmi tutanak tutulacak.",
+    choices: [
+      { text: "Hatayı kabul et, derhal 5 kişiyi geri çek.", next: 'intro_3',
+        impact: { s: 10, p: -10, l: -5, r: 3, f: 2 },
+        feedback: { type: "good", title: "Onarıcı hareket", msg: "Hatayı kabul edip düzeltmek profesyonel davranıştır. Kayıt yine de tutulur ama itibarı korur." } },
+      { text: "Sorumluluğu müteahhide at, geri adım atma.", next: 'intro_3',
+        impact: { s: -5, p: 3, l: 10, r: -15, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Ana yüklenici sorumluluğu devredilemez. Yargı kararları sürekli bu yönde." } }
+    ]
+  },
+
+  intro_2c: {
+    chapter: 1, title: "DOĞRULAMA", loc: "NİZAMİYE - OFİS", unit: "SAHA OFİSİ",
+    text: "İSG-KATİP üzerinden sorgulama yaptın. 3 kişinin sertifikası gerçekten geçersiz, 2 kişide ise sistem hatası varmış (geçerli). 3 kişiyi geri çevirdin, müteahhit yedek personel getirecek. İşbaşı 45 dk gecikecek.",
+    choices: [
+      { text: "Gecikmeyi kabul et, doğru olanı yaptın.", next: 'intro_3',
+        impact: { s: 10, p: -5, l: -5, r: 10, f: 1 },
+        feedback: { type: "good", title: "Profesyonel", msg: "Veri tabanlı karar her zaman doğrudur. Gecikme cana değişmez." } }
+    ]
+  },
+
+  intro_3: {
+    chapter: 1, title: "ARAÇ KONTROLÜ", loc: "NİZAMİYE - ARAÇ GİRİŞİ", unit: "NİZAMİYE",
+    text: "Araçların saha giriş kontrolünde, vinçli platform kamyonun yıllık periyodik muayene etiketi 4 ay önce dolmuş. Müteahhit 'sahada hareket etmeyecek, sadece duracak' diyor.",
+    choices: [
+      { text: "Araç giremez. Tahmili-tahliyesi olsa bile yasak.", next: 'yf_1',
+        impact: { s: 10, p: -5, l: -3, r: 5, f: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "Periyodik kontrolsüz iş ekipmanı saha içinde olamaz. Çalıştırılmasa bile risk içerir (devrilme, sızıntı)." } },
+      { text: "Sahaya alalım ama sabit kalsın, kontrol bayisi gelene kadar.", next: 'yf_1',
+        impact: { s: -15, p: 5, l: 15, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "İSG yönetmeliği muayenesiz ekipmanın sahaya alınmasını yasaklar, hareket etse de etmese de." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 2: YÜKSEK FIRIN ====== */
+  yf_1: {
+    chapter: 2, title: "YÜKSEK FIRIN BÖLGESİ", loc: "YF-1 +12.00 KOTU", unit: "YÜKSEK FIRIN",
+    text: "Yüksek Fırın-1 gaz temizleme ünitesinin önündesin. Sıcaklık 42°C. Çevre gaz dedektörün anlık CO ölçümü gösteriyor: %0.4 (eşik %0.5). Müteahhit ekip kaynak hazırlığında.",
+    choices: [
+      { text: "Sürekli ölçümle çalışmaya devam, ama kişisel CO alarmları kontrol edilsin.", next: 'yf_2',
+        impact: { s: 12, p: 0, l: 0, r: 5, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Eşik altı seviyede çalışma sürebilir ama 24 saatlik TWA (Time-Weighted Average) takibi şarttır." } },
+      { text: "Ölçüm sınıra yakın, herkesi tahliye et.", next: 'yf_2',
+        impact: { s: 3, p: -12, l: -3, r: -5, f: 1 },
+        feedback: { type: "neutral", title: "Aşırı temkinli", msg: "Eşik altında tahliye gereksiz yere proje yavaşlatır. Risk değerlendirmesi 'mantıklı düzeyde' yapılmalı." } },
+      { text: "Dedektörü kapat, çalışanlar gereksiz panik yapıyor.", next: 'yf_2',
+        impact: { s: -40, p: 5, l: 30, r: -20, f: 0 }, critical: true,
+        feedback: { type: "bad", title: "ÖLÜMCÜL HATA", msg: "Dedektör kapatmak doğrudan adam öldürür. CO renksiz/kokusuzdur. Bu hareket cezai sorumluluk doğurur." } }
+    ]
+  },
+
+  yf_2: {
+    chapter: 2, title: "LOTO KONTROLÜ", loc: "YF-1 GAZ HATTI", unit: "YÜKSEK FIRIN",
+    text: "Gaz hattının kaynak için izolasyonu yapılacak. LOTO (Lockout-Tagout) listesinde 3 vana var. Müteahhit teknisyeni 'iki vanayı kilitledim, üçüncüsü zaten kapalı, gerek yok' diyor.",
+    choices: [
+      { text: "Üçüncü vana da kilitlenecek. Kural istisnasızdır.", next: 'yf_3',
+        impact: { s: 18, p: -3, l: -5, r: 5, f: 1 }, useInv: { loto: 1 },
+        feedback: { type: "good", title: "Mükemmel", msg: "LOTO'da 'zaten kapalı' diye bir kabul YOKTUR. Tüm enerji noktaları fiziksel olarak kilitlenir." } },
+      { text: "İki vana yeter, hızlı bitirelim.", next: 'yf_3_bad',
+        impact: { s: -25, p: 8, l: 20, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Çok riskli", msg: "Tek vana atlamak fatal gaz boşalmasına neden olabilir. Bunlar gerçek vakalardır." } },
+      { text: "Kendi cebimden ek kilit ver, üçüncüyü de bizzat kilitle.", next: 'yf_3',
+        impact: { s: 20, p: -5, l: -8, r: 10, f: 2 }, useInv: { loto: 1 },
+        feedback: { type: "good", title: "Liderlik", msg: "Sahaya iniş ve uygulamalı denetim, sözlü uyarıdan 10 kat etkilidir." } }
+    ]
+  },
+
+  yf_3: {
+    chapter: 2, title: "SICAK ÇALIŞMA İZNİ", loc: "YF-1 KAYNAK NOKTASI", unit: "YÜKSEK FIRIN",
+    text: "Kaynak başlayacak. Sıcak çalışma izni formunu inceliyorsun: yangın gözlemcisi atanmamış, çevredeki yanıcı izolasyon malzemesi de tam temizlenmemiş.",
+    choices: [
+      { text: "Yangın gözlemcisi atanmadan, ortam temizlenmeden iş başlamaz.", next: 'yf_4',
+        impact: { s: 15, p: -8, l: -5, r: 5, f: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "Yüksek fırın çevresinde kaynak kazaları en sık yangın gözcüsüz başlatıldığında olur." } },
+      { text: "Hızlı bitsin, sen kendin gözcü ol.", next: 'yf_4',
+        impact: { s: -5, p: 3, l: 5, r: 0, f: 5 },
+        feedback: { type: "neutral", title: "Risk taşır", msg: "Denetçi gözcü olamaz, denetim sürekliliği bozulur. Görev karmaşası riski büyütür." } }
+    ]
+  },
+
+  yf_3_bad: {
+    chapter: 2, title: "GAZ ALARMI", loc: "YF-1 GAZ HATTI", unit: "YÜKSEK FIRIN",
+    text: "⚠ Tahmin ettiğin oldu. Kilitlenmeyen üçüncü vanadan sızıntı başladı. Saha alarmı çalıyor. Bir işçi öksürerek yere düştü. Acil müdahale ekibi 4 dakika uzakta.",
+    choices: [
+      { text: "Kendi gaz dedektörünle bölgeye girip işçiyi çek.", next: 'yf_4',
+        impact: { s: -5, p: -10, l: 5, r: 15, f: 8 },
+        feedback: { type: "neutral", title: "Kahraman ama riskli", msg: "İSG'de kurtarıcı en sık 2. kurban olur. Solunum cihazsız müdahale yasaktır." } },
+      { text: "Bölgeyi tahliye et, acil ekibi bekle.", next: 'yf_4',
+        impact: { s: 10, p: -15, l: 10, r: 5, f: 3 },
+        feedback: { type: "good", title: "Doğru protokol", msg: "Gaz kazalarında ilk müdahale eğitimli ekip + SCBA ile yapılır. Sivil müdahale ölümü artırır." } }
+    ]
+  },
+
+  yf_4: {
+    chapter: 2, title: "YÜKSEKTE ÇALIŞMA", loc: "YF-1 +24.00 PLATFORM", unit: "YÜKSEK FIRIN",
+    text: "İskeleye çıktın. İşçi emniyet kemerini iskele korkuluğuna bağlamış. Halbuki korkuluk taşıyıcı değil, sertifikalı ankraj noktasına bağlanmalıydı.",
+    choices: [
+      { text: "İşi durdur, ankraj noktasını göster, eğit.", next: 'yf_5',
+        impact: { s: 15, p: -5, l: -3, r: 5, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Yanlış ankraj noktası kullanımı düşme kazalarının en yaygın nedenlerinden biridir." } },
+      { text: "Kemer takılı ya, devam etsin.", next: 'yf_5',
+        impact: { s: -25, p: 5, l: 15, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Ciddi hata", msg: "Korkuluk 100 kg'lık ani yükü kaldırmaz. Düşme sırasında kopar." } },
+      { text: "Çift kancalı sistem getirt, hareketli bir noktada çalışsın.", next: 'yf_5',
+        impact: { s: 18, p: -8, l: -5, r: 8, f: 2 }, useInv: { ppe: 1 },
+        feedback: { type: "good", title: "Mükemmel", msg: "Çift kancalı (Y-lanyard) sistem hareket halinde sürekli ankraj sağlar." } }
+    ]
+  },
+
+  yf_5: {
+    chapter: 2, title: "TOZ MARUZİYETİ", loc: "YF-1 BUNKER ALTI", unit: "YÜKSEK FIRIN",
+    text: "Cevher transfer noktasında ortam tozlu. Bir işçi P2 maske takmış ama maskenin nitelik etiketi 'P1'. Müteahhit 'farkı yok abi' diyor.",
+    choices: [
+      { text: "Doğru maske gelene kadar iş durdurulur.", next: 'yf_6',
+        impact: { s: 12, p: -5, l: -3, r: 5, f: 1 }, useInv: { ppe: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "P1 sadece kaba toz, P2 ince partikül + sigara dumanı, P3 toksik partikül için. Karıştırılamaz." } },
+      { text: "Vardiya sonuna kadar idare etsin.", next: 'yf_6',
+        impact: { s: -15, p: 3, l: 10, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Pnömokonyoz (akciğer hastalığı) yıllar sonra ortaya çıkar. O an iyiymiş görünmesi sizi yanıltır." } }
+    ]
+  },
+
+  yf_6: {
+    chapter: 2, title: "MÜTEAHHİT BASKISI", loc: "YF-1 SAHA TOPLANTISI", unit: "YÜKSEK FIRIN",
+    text: "Müteahhit firma sahibi geldi: 'Bu kadar durdurma olursa iş bitmez, biz de zarara gireriz. Bir tolerans göstersen?' diyor. Yanında bir kahve ikram ediyor.",
+    choices: [
+      { text: "Kibar ama net: İSG'de tolerans yok. Kahveyi kabul et, kuralı uygula.", next: 'ck_1',
+        impact: { s: 10, p: 0, l: -5, r: 10, f: 1 },
+        feedback: { type: "good", title: "Profesyonel sınır", msg: "İlişki yönetimi ile kural uygulaması ayrı şeylerdir. Profesyonel İSG uzmanı bu dengeyi kurabilmelidir." } },
+      { text: "Bir konuda esnek olabilirim, hangisi acil?", next: 'ck_1',
+        impact: { s: -10, p: 8, l: 10, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Tehlikeli zemin", msg: "Bir taviz, sonraki taviziye kapı açar. Sahada otoriteni kaybedersin." } },
+      { text: "Konuyu İSG müdürüne ilet, kararı o versin.", next: 'ck_1',
+        impact: { s: 5, p: -3, l: 0, r: 5, f: 2 },
+        feedback: { type: "neutral", title: "Güvenli ama pasif", msg: "Üst yönetime taşımak doğru ama sahada karar verme refleksi de gelişmeli." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 3: ÇELİKHANE ====== */
+  ck_1: {
+    chapter: 3, title: "ÇELİKHANE TRANSFER", loc: "ÇELİKHANE LD KONVERTER", unit: "ÇELİKHANE",
+    text: "LD konverter alanına geldin. 1650°C sıvı çelik pota taşımacılığı yapılıyor. Tavan vinciyle pota geçişi var. Pota yolunda iki müteahhit işçi malzeme taşıyor.",
+    choices: [
+      { text: "Derhal pota yolunu boşalt, iş alanını ayır.", next: 'ck_2',
+        impact: { s: 20, p: -5, l: -8, r: 8, f: 2 },
+        feedback: { type: "good", title: "Hayat kurtaran karar", msg: "Pota döküntüsü = anında ölüm. Pota geçiş güzergahı her zaman boş olmalı." } },
+      { text: "Yüksek sesle uyar, ama işlerine devam etsinler.", next: 'ck_2',
+        impact: { s: -30, p: 5, l: 25, r: -15, f: 0 }, critical: true,
+        feedback: { type: "bad", title: "ÖLÜMCÜL", msg: "Pota güzergahında 'dikkat et' diyerek çalışan ölmüştür. Türkiye'de çok vakası var." } }
+    ]
+  },
+
+  ck_2: {
+    chapter: 3, title: "REFRAKTER ÇALIŞMASI", loc: "ÇELİKHANE - POTA TAMİRİ", unit: "ÇELİKHANE",
+    text: "Boş pota tamir alanında refrakter (ateş tuğlası) yenileniyor. Potanın içi 110°C, dışı 80°C. İşçiler içine giriyor. Confined Space (kapalı alan) prosedürü uygulanmamış.",
+    choices: [
+      { text: "Kapalı alan izni olmadan kimse girmez.", next: 'ck_3',
+        impact: { s: 18, p: -8, l: -8, r: 5, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Kapalı alan: gaz ölçümü + nezaretçi + kurtarma planı zorunlu. Refrakter tozu + sıcak = çoklu risk." } },
+      { text: "Sıcaklığı düşene kadar bekleyin sadece.", next: 'ck_3',
+        impact: { s: -15, p: 5, l: 12, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Eksik", msg: "Sıcaklık tek risk değil. O2 yetersizliği ve toz da var." } },
+      { text: "Gaz ölçümünü kendin yap, prosedürü orada düzenle.", next: 'ck_3',
+        impact: { s: 12, p: -3, l: -5, r: 8, f: 3 }, useInv: { gas: 0 },
+        feedback: { type: "good", title: "Aktif denetim", msg: "Sahada birebir ölçüm, kağıt prosedürden 5 kat daha etkilidir." } }
+    ]
+  },
+
+  ck_3: {
+    chapter: 3, title: "VARDİYA MOLASI", loc: "ÇELİKHANE - YEMEKHANE", unit: "ÇELİKHANE",
+    text: "12:00. Vardiya molası. Yoruluyorsun. İSG müdürü mesaj attı: 'Haddehanede de bugün denetim yapmanı istiyorum, ek vardiya kal.'",
+    choices: [
+      { text: "Kalırım, denetim önemli.", next: 'ck_4',
+        impact: { s: 0, p: 5, l: 0, r: 8, f: 12 },
+        feedback: { type: "neutral", title: "Fedakar ama dikkat", msg: "Yorgunluk denetim hatasının 1 numaralı sebebidir. Aşırı çalışma kararı zayıflatır." } },
+      { text: "Bugün yoğundu, yarın denetlerim. Net konuş.", next: 'ck_4',
+        impact: { s: 5, p: -5, l: 0, r: -3, f: 0 },
+        feedback: { type: "neutral", title: "Profesyonel sınır", msg: "İSG profesyoneli kendi kapasitesini de yönetir. Yorgun denetçi tehlikelidir." } },
+      { text: "2 saatlik kestirme yap, sonra devam et.", next: 'ck_4',
+        impact: { s: 3, p: -2, l: 0, r: 3, f: 5 },
+        feedback: { type: "good", title: "Akıllı çözüm", msg: "Power-nap kanıtlanmış şekilde dikkat süresini artırır." } }
+    ]
+  },
+
+  ck_4: {
+    chapter: 3, title: "OKSİJEN HORTUMU", loc: "ÇELİKHANE - LANS BAKIM", unit: "ÇELİKHANE",
+    text: "Oksijen lansı bakımı yapılıyor. Yerde basınçlı oksijen hortumu serili, üzerinde yağlı izler görüyorsun. Müteahhit teknisyeni dikkat etmiyor.",
+    choices: [
+      { text: "Hortumu derhal temizletip değiştirt.", next: 'ck_5',
+        impact: { s: 20, p: -3, l: -5, r: 8, f: 1 },
+        feedback: { type: "good", title: "Çok doğru", msg: "Oksijen + yağ = patlama. Saf O₂ ortamında yağ kendiliğinden tutuşur. Klasik tehlike." } },
+      { text: "Sözlü uyar, vardiya sonu kontrol et.", next: 'ck_5',
+        impact: { s: -20, p: 3, l: 15, r: -8, f: 0 },
+        feedback: { type: "bad", title: "Yanlış öncelik", msg: "Patlama riski 'vardiya sonu' beklenmez. Anında müdahale konusudur." } }
+    ]
+  },
+
+  ck_5: {
+    chapter: 3, title: "FOTOĞRAF YASAĞI", loc: "ÇELİKHANE", unit: "ÇELİKHANE",
+    text: "Bir müteahhit çırağı, denetim sırasında cep telefonuyla potanın yanında selfie çekti. Hem yasak hem son derece tehlikeli.",
+    choices: [
+      { text: "Telefonu el koy, müteahhide raporla, eğitime al.", next: 'hd_1',
+        impact: { s: 10, p: -3, l: -5, r: 5, f: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "Sıvı metal alanında dikkat dağıtıcı her şey ölümcüldür. Telefon en ön sırada." } },
+      { text: "Sözlü uyar, 'bir daha yapma' de.", next: 'hd_1',
+        impact: { s: -8, p: 2, l: 8, r: -3, f: 0 },
+        feedback: { type: "neutral", title: "Yetersiz", msg: "Tekrarlanan ihlallerde caydırıcı tedbir olmaz." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 4: HADDEHANE ====== */
+  hd_1: {
+    chapter: 4, title: "HADDEHANE GİRİŞİ", loc: "HADDEHANE 1", unit: "HADDEHANE",
+    text: "Haddehaneye geldin. Sıcak slab (yarı mamul) hareket halinde. Ortam gürültüsü 95 dB ölçülüyor. Bir işçi kulaklık takmamış, müteahhit ekibinden.",
+    choices: [
+      { text: "Anında kulaklık takmasını sağla. Yoksa stoktan ver.", next: 'hd_2',
+        impact: { s: 15, p: -2, l: -3, r: 5, f: 1 }, useInv: { ppe: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "85 dB üzeri kulak koruyucu zorunlu. 95 dB'de tek vardiya bile zarar verir." } },
+      { text: "Bu kadar gürültüye işçi alışkın, devam etsin.", next: 'hd_2',
+        impact: { s: -15, p: 2, l: 10, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Klasik hata", msg: "İşitme kaybı sinsi gelişir. 'Alışkınlık' bahanesi yasal sorumluluğu kaldırmaz." } }
+    ]
+  },
+
+  hd_2: {
+    chapter: 4, title: "HADDE RULOSU", loc: "HADDEHANE - SOĞUK HAT", unit: "HADDEHANE",
+    text: "Hadde silindirleri arasında temizlik yapılacak. Müteahhit ekibi 'enerji kapalı, hızlı yapıp çıkacağız' diyor. LOTO uygulanmamış, sadece şalter indirilmiş.",
+    choices: [
+      { text: "Şalter inmek LOTO değildir. Kilit ve etiket şart.", next: 'hd_3',
+        impact: { s: 20, p: -5, l: -8, r: 8, f: 2 }, useInv: { loto: 1 },
+        feedback: { type: "good", title: "Mükemmel", msg: "Şalter yanlışlıkla kalkabilir. LOTO = fiziksel kilit + isimli etiket. Klasik fatal ihlal." } },
+      { text: "Hızlı iş, devam etsinler.", next: 'hd_2_bad',
+        impact: { s: -35, p: 8, l: 25, r: -15, f: 0 }, critical: true,
+        feedback: { type: "bad", title: "ÖLÜMCÜL HATA", msg: "Türkiye İSG istatistiklerinde haddehane ezilme kazaları LOTO ihlalinden kaynaklanır." } }
+    ]
+  },
+
+  hd_2_bad: {
+    chapter: 4, title: "ŞALTER KAZASI", loc: "HADDEHANE - REVİR", unit: "HADDEHANE",
+    text: "⚠ Başka bir operatör vardiya değişimi sırasında şalteri kaldırdı. İşçinin eli silindirler arasında. Acil revire kaldırıldı. Ağır yaralı.",
+    choices: [
+      { text: "Olay yerini koru, kaza inceleme başlat.", next: 'hd_3',
+        impact: { s: 5, p: -20, l: 30, r: -20, f: 8 },
+        feedback: { type: "good", title: "Sonradan doğru", msg: "Olay yerinin korunması 5N1K (kök neden) analizi için kritiktir. Ama kaza önlenebilirdi." } }
+    ]
+  },
+
+  hd_3: {
+    chapter: 4, title: "ELEKTRİK PANOSU", loc: "HADDEHANE - PANO", unit: "HADDEHANE",
+    text: "Elektrikçi panonun kapağını açık bırakmış, içinde 380V baralar görünüyor. Müteahhit elektrikçisi 'hemen geleceğim, kapatıcam' demiş, 20 dakikadır yok.",
+    choices: [
+      { text: "Panoyu kapat, sorumluyu tutanakla uyar.", next: 'hd_4',
+        impact: { s: 12, p: -2, l: -3, r: 5, f: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "Çıplak iletken = ölüm. 'Birazdan geleceğim' bahanesi kabul edilemez." } },
+      { text: "Sahibi gelene kadar başında bekle.", next: 'hd_4',
+        impact: { s: 5, p: -8, l: 0, r: 3, f: 5 },
+        feedback: { type: "neutral", title: "İşgücü kaybı", msg: "Denetçi başında nöbet tutamaz. Operasyonel verimsizlik." } }
+    ]
+  },
+
+  hd_4: {
+    chapter: 4, title: "FORKLİFT İHLALİ", loc: "HADDEHANE - SEVK", unit: "HADDEHANE",
+    text: "Sevk alanında forklift operatörü emniyet kemerini takmamış, hızlı manevra yapıyor. Sertifikası geçerli, ama davranışı riskli.",
+    choices: [
+      { text: "Aracı durdur, davranış-temelli güvenlik (BBS) eğitimine al.", next: 'hd_5',
+        impact: { s: 12, p: -5, l: -3, r: 8, f: 2 },
+        feedback: { type: "good", title: "Modern yaklaşım", msg: "BBS (Behavior-Based Safety) teknik eğitimden farklı, alışkanlık değiştirir. En kalıcı yöntem." } },
+      { text: "Sadece sözlü uyar, devam etsin.", next: 'hd_5',
+        impact: { s: -8, p: 3, l: 5, r: -3, f: 0 },
+        feedback: { type: "neutral", title: "Yetersiz", msg: "Sözlü uyarı kayıtsız kalırsa tekrar eder. Sistematik eğitim gerekir." } }
+    ]
+  },
+
+  hd_5: {
+    chapter: 4, title: "KIRMIZI İSKELE", loc: "HADDEHANE - ISKELE", unit: "HADDEHANE",
+    text: "Çatı kaplama işi için kurulmuş iskelenin kontrol kartı KIRMIZI (kullanılmaz) etiketli. Ama 3 işçi yukarıda çalışıyor.",
+    choices: [
+      { text: "Anında indir, iskele sorumlu mühendisini çağır.", next: 'kk_1',
+        impact: { s: 20, p: -10, l: -10, r: 5, f: 2 },
+        feedback: { type: "good", title: "Hayat kurtaran karar", msg: "İskele renk kodu: Yeşil-Kullanım, Sarı-Şartlı, Kırmızı-Yasak. Kural kesindir." } },
+      { text: "Kart yanlış asılmış olabilir, sor sonra karar ver.", next: 'kk_1',
+        impact: { s: -25, p: 5, l: 20, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Kırmızı kart varsa kanıtlanana kadar yasak. Önce indir, sonra konuş." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 5: KOK FABRİKASI ====== */
+  kk_1: {
+    chapter: 5, title: "KOK FABRİKASI", loc: "KOK BATARYALARI", unit: "KOK FABRİKASI",
+    text: "Kok fırınlarının üst kısmında bakım var. Ortamda H₂S (hidrojen sülfür), CO ve benzen riski yüksek. Solunum cihazı kontrolü yapacaksın.",
+    choices: [
+      { text: "Tüm SCBA (basınçlı havalı solunum) tüplerini kontrol et, kaçaklı olanlar dışarı.", next: 'kk_2',
+        impact: { s: 18, p: -5, l: -8, r: 8, f: 3 },
+        feedback: { type: "good", title: "Doğru", msg: "SCBA basınç testi her giriş öncesi yapılmalı. Kok bataryası en tehlikeli ünitelerden." } },
+      { text: "Rastgele 3 tane kontrol et, vakit kaybetme.", next: 'kk_2',
+        impact: { s: -8, p: 5, l: 10, r: -3, f: 1 },
+        feedback: { type: "bad", title: "Eksik", msg: "Örnekleme ile İSG olmaz. Hayatın söz konusu olduğu cihazda %100 kontrol şart." } }
+    ]
+  },
+
+  kk_2: {
+    chapter: 5, title: "BENZEN MARUZİYETİ", loc: "KOK YAN ÜRÜN", unit: "KOK FABRİKASI",
+    text: "Yan ürün tesisinde benzen tankı bakım altında. Ortamda hafif benzen kokusu var (eşik %1 ppm aşılmış olabilir). Bir işçinin kişisel pasif örnekleyicisi yok.",
+    choices: [
+      { text: "Pasif örnekleyici takılmadan giremez.", next: 'kk_3',
+        impact: { s: 15, p: -5, l: -5, r: 5, f: 2 }, useInv: { ppe: 1 },
+        feedback: { type: "good", title: "Doğru", msg: "Benzen kanserojen (Grup 1, IARC). Maruziyet ölçümü yasal zorunluluk." } },
+      { text: "Kısa süreli iş, idare et.", next: 'kk_3',
+        impact: { s: -20, p: 3, l: 18, r: -8, f: 0 },
+        feedback: { type: "bad", title: "Çok ciddi hata", msg: "Benzen lösemiye yol açar. 'Kısa süreli' kavramı uzun vadeli maruziyet kanıtı kalmaz." } }
+    ]
+  },
+
+  kk_3: {
+    chapter: 5, title: "ANI ALARM", loc: "KOK ÜST KOTU", unit: "KOK FABRİKASI",
+    text: "🔔 Saha CO alarmı çaldı. Bölgesel uyarı: 'Kok bataryası 4-5 arası %0.8 CO'. Tahliye gerek mi?",
+    choices: [
+      { text: "Anında tahliye + bölge kapat + acil ekip çağır.", next: 'ln_1',
+        impact: { s: 20, p: -10, l: -10, r: 10, f: 4 },
+        feedback: { type: "good", title: "Mükemmel", msg: "0.5 üzeri = tahliye. Tartışmasız protokol. CO bilinç kaybını dakikalar içinde yapar." } },
+      { text: "Önce ölçümü teyit et, yanlış alarm olabilir.", next: 'ln_1',
+        impact: { s: -10, p: 5, l: 10, r: -5, f: 2 },
+        feedback: { type: "bad", title: "Gecikme öldürür", msg: "Yanlış alarm için tahliyeyi geciktirmek hayatları riske atar. Kuralda istisna yoktur." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 6: LİMAN ====== */
+  ln_1: {
+    chapter: 6, title: "LİMAN OPERASYONU", loc: "İSDEMİR LİMAN", unit: "LİMAN",
+    text: "İsdemir limanında demir cevheri tahliyesi var. Gemi-saha arası geçişte halat ve sapan yorgun görünüyor. Vinç operatörü 5 yıllık tecrübeli.",
+    choices: [
+      { text: "Sapanları test ettir, periyodik kontrolünü iste.", next: 'ln_2',
+        impact: { s: 15, p: -5, l: -5, r: 5, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Sapan/halat 3 ayda bir görsel + yıllık yük testi. Liman yükleri en tehlikelidir." } },
+      { text: "Operatör tecrübeli, fark eder, devam et.", next: 'ln_2',
+        impact: { s: -15, p: 3, l: 10, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Tecrübe ekipman kontrolünün yerini tutmaz. Sapan kopması = ölüm." } }
+    ]
+  },
+
+  ln_2: {
+    chapter: 6, title: "DENİZE DÜŞME RİSKİ", loc: "İSKELE KENARI", unit: "LİMAN",
+    text: "İskele kenarında çalışan iki işçinin can yeleği yok. Su 8°C. Düşme durumunda hipotermi riski yüksek.",
+    choices: [
+      { text: "Can yeleği temin edilene kadar iş yok.", next: 'ln_3',
+        impact: { s: 18, p: -5, l: -5, r: 5, f: 2 }, useInv: { ppe: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Su kenarı çalışmada can yeleği yasal zorunluluk. Hipotermi 5 dakikada başlar." } },
+      { text: "Kısa süreli iş, can simidi yetsin.", next: 'ln_3',
+        impact: { s: -12, p: 3, l: 10, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Can simidi pasif kurtarma cihazı, can yeleği aktif koruma. Karıştırılamaz." } }
+    ]
+  },
+
+  ln_3: {
+    chapter: 6, title: "FIRTINA UYARISI", loc: "İSKELE KOMUTA", unit: "LİMAN",
+    text: "Meteoroloji 2 saat içinde fırtına uyarısı yayınladı. Müteahhit 'son bir kamyon var bitirelim' diyor.",
+    choices: [
+      { text: "Operasyonu derhal sonlandır, ekipmanı sabitle.", next: 'en_1',
+        impact: { s: 20, p: -10, l: -8, r: 8, f: 3 },
+        feedback: { type: "good", title: "Doğru karar", msg: "Liman fırtınası en hızlı eskalasyon olabilen meteorolojik risktir. 'Son bir' yoktur." } },
+      { text: "30 dakika daha çalışıp bitirin.", next: 'en_1',
+        impact: { s: -20, p: 5, l: 15, r: -10, f: 0 },
+        feedback: { type: "bad", title: "Riskli", msg: "Hava değişimi tahminden hızlı olur. Kazanın kaynağı bu tip 'son bir' anlardır." } }
+    ]
+  },
+
+  /* ====== BÖLÜM 7: ENERJİ & FİNAL ====== */
+  en_1: {
+    chapter: 7, title: "ENERJİ SANTRALİ", loc: "ENERJİ - TÜRBİN", unit: "ENERJİ",
+    text: "Yan ürün gazlarıyla çalışan termik santrale geldin. Türbin etrafında 90 dB+ gürültü, ortam sıcaklığı 50°C. Müteahhit ekibi 30 dakikadır çalışıyor, mola yok.",
+    choices: [
+      { text: "Zorunlu mola ver, sıvı + serin alan sağla.", next: 'en_2',
+        impact: { s: 15, p: -3, l: -3, r: 8, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Sıcak ortamda her 30 dk'da 10 dk mola + sıvı zorunlu. Isı stresi sessiz katildir." } },
+      { text: "Devam etsinler, kendileri ister molayı.", next: 'en_2',
+        impact: { s: -12, p: 3, l: 8, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Sıcak çarpması farkına varmadan gelir. İşçi 'iyiyim' der, sonra bayılır." } }
+    ]
+  },
+
+  en_2: {
+    chapter: 7, title: "BUHAR HATTI", loc: "ENERJİ - BUHAR DAĞITIM", unit: "ENERJİ",
+    text: "Yüksek basınçlı buhar hattında flanş sızıntısı tespit edildi. Buhar görünmez (su buharı saydam), tehlikeli.",
+    choices: [
+      { text: "Bölgeyi sarı bant ile kapat, hat izole edilsin.", next: 'en_3',
+        impact: { s: 15, p: -5, l: -5, r: 5, f: 2 },
+        feedback: { type: "good", title: "Doğru", msg: "Süper kızdırılmış buhar görünmez ama kesicidir. Saç tarağı testi yapılır (uzaktan)." } },
+      { text: "İşaretleme yap, iş devam etsin.", next: 'en_3',
+        impact: { s: -15, p: 3, l: 12, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Buhar sızıntısı bölgesinde iş yapılmaz, izolasyon şarttır." } }
+    ]
+  },
+
+  en_3: {
+    chapter: 7, title: "VARDİYA TESLİMİ", loc: "SAHA OFİSİ", unit: "SAHA OFİSİ",
+    text: "Saat 17:00. Vardiya teslimi yaklaşıyor. Gece vardiyası İSG sorumlusuna brief vereceksin. Müteahhit gece çalışma için ek 10 işçi getirmiş, evrakları sahaya yeni geldi.",
+    choices: [
+      { text: "Evraklar onaylanmadan kimse sahaya giremez. Brief'i detaylı ver.", next: 'en_4',
+        impact: { s: 15, p: -3, l: -5, r: 8, f: 3 },
+        feedback: { type: "good", title: "Doğru", msg: "Vardiya devri yetersizse, gece kazaları artar. Detaylı brief = devamlılık." } },
+      { text: "Onayı gece vardiyasına bırak, ben yoruldum.", next: 'en_4',
+        impact: { s: -10, p: 5, l: 8, r: -5, f: 0 },
+        feedback: { type: "bad", title: "Sorumsuzluk", msg: "Vardiya devri = ortak sorumluluk. Yarısı bende, yarısı sende olmaz." } }
+    ]
+  },
+
+  en_4: {
+    chapter: 7, title: "GÜN SONU RAPORU", loc: "SAHA OFİSİ", unit: "SAHA OFİSİ",
+    text: "Günün denetim raporunu yazacaksın. 6 uygunsuzluk tespit ettin, 2'sini sahada çözdün. Müteahhitten birkaç tanesi 'rapora yazma, hallederiz' diye rica ediyor.",
+    choices: [
+      { text: "Hepsini rapora yaz. Sistemde iz kalsın.", next: 'final',
+        impact: { s: 10, p: 0, l: -10, r: 10, f: 2 },
+        feedback: { type: "good", title: "Mükemmel", msg: "Raporlanmayan ihlal tekrar eder. Sistemde iz bırakmak ileride kazada hayat kurtarır." } },
+      { text: "Çözülenleri yazma, çözülemeyenleri yaz.", next: 'final',
+        impact: { s: -5, p: 3, l: 10, r: -8, f: 0 },
+        feedback: { type: "bad", title: "Yanlış", msg: "Tüm bulgular kayıt altına alınmalı. Aksi takdirde sistematik analiz yapılamaz." } },
+      { text: "Hiçbirini ayrıntılı yazma, özet geç.", next: 'final',
+        impact: { s: -15, p: 5, l: 20, r: -15, f: 0 },
+        feedback: { type: "bad", title: "Profesyonel ihlal", msg: "Eksik raporlama ileride yargı dosyasında ana delil olur." } }
+    ]
+  },
+
+  final: {
+    chapter: 7, title: "VARDİYA SONU", loc: "SAHA ÇIKIŞI", unit: "NİZAMİYE",
+    text: "Saat 18:30. Vardiya tamamlandı. Saha çıkışında bir gözlem daha: nizamiye yakınında müteahhit işçilerinden biri eldivensiz iş yapmaya devam ediyor.",
+    choices: [
+      { text: "Son bir uyarı + ekipman ver, raporla.", next: 'END',
+        impact: { s: 8, p: 0, l: -3, r: 5, f: 2 }, useInv: { ppe: 1 },
+        feedback: { type: "good", title: "Mükemmel bitiriş", msg: "İSG vardiya sonunda bitmez. Son ana kadar dikkat." } },
+      { text: "Vardiya bitti, geceye kalsın.", next: 'END',
+        impact: { s: -5, p: 0, l: 5, r: -3, f: 0 },
+        feedback: { type: "neutral", title: "Eksik bitiriş", msg: "İSG sorumluluğu saat işidir, ama tamamen değil. Devirde bilgi vermek gerekir." } }
+    ]
+  }
+};
+
+/* ========================================================
+   ENGINE
+   ======================================================== */
+function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
+function showToast(type, title, msg) {
+  const colors = {
+    good:    { border: 'border-green-500', icon: '✅', text: 'text-green-300' },
+    bad:     { border: 'border-red-500',   icon: '⚠️', text: 'text-red-300' },
+    neutral: { border: 'border-yellow-500',icon: 'ℹ️', text: 'text-yellow-300' }
+  };
+  const c = colors[type] || colors.neutral;
+  const t = document.getElementById('toast');
+  t.className = `toast glass ${c.border}`;
+  t.innerHTML = `
+    <div class="flex items-start gap-3">
+      <div class="text-xl">${c.icon}</div>
+      <div>
+        <p class="${c.text} font-bold text-sm mb-1">${title}</p>
+        <p class="text-xs text-slate-300 leading-snug">${msg}</p>
+      </div>
+    </div>`;
+  setTimeout(() => t.classList.add('show'), 50);
+  setTimeout(() => t.classList.remove('show'), 5500);
+}
+
+function addLog(stepText, impact) {
+  const log = document.getElementById('log-panel');
+  const div = document.createElement('div');
+  const time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const sColor = impact.s >= 0 ? 'text-green-500' : 'text-red-500';
+  div.innerHTML = `&gt; [${time}] ${stepText.substring(0,30)}... <span class="${sColor}">G:${impact.s>=0?'+':''}${impact.s}</span>`;
+  log.prepend(div);
+  if (log.children.length > 30) log.lastChild.remove();
+}
+
+function updateInventoryUI() {
+  document.getElementById('inv-gas').textContent = state.inventory.gas ? 'VAR' : 'YOK';
+  document.getElementById('inv-gas').className = `text-xs font-bold mono ${state.inventory.gas ? 'text-green-400' : 'text-red-400'}`;
+  document.getElementById('inv-loto').textContent = state.inventory.loto;
+  document.getElementById('inv-loto').className = `text-xs font-bold mono ${state.inventory.loto > 0 ? 'text-green-400' : 'text-red-400'}`;
+  document.getElementById('inv-ppe').textContent = state.inventory.ppe;
+  document.getElementById('inv-ppe').className = `text-xs font-bold mono ${state.inventory.ppe > 0 ? 'text-green-400' : 'text-red-400'}`;
+}
+
+function updateBars() {
+  const setBar = (id, val, max = 100) => {
+    const el = document.getElementById(id);
+    if (el) el.style.width = `${clamp(val, 0, max) / max * 100}%`;
+  };
+  setBar('safety-bar', state.safety);
+  setBar('progress-bar', state.progress);
+  setBar('legal-bar', state.legal);
+  setBar('rep-bar', state.reputation);
+
+  document.getElementById('safety-val').textContent = state.safety;
+  document.getElementById('progress-val').textContent = state.progress;
+  document.getElementById('legal-val').textContent = state.legal;
+  document.getElementById('rep-val').textContent = state.reputation;
+
+  // Renk değişimi - güvenlik düşükse kırmızı
+  const sBar = document.getElementById('safety-bar');
+  if (state.safety < 40) sBar.className = 'stat-bar bg-red-600 h-full rounded-full';
+  else if (state.safety < 70) sBar.className = 'stat-bar bg-yellow-500 h-full rounded-full';
+  else sBar.className = 'stat-bar bg-green-500 h-full rounded-full';
+}
+
+function renderScene() {
+  const scene = scenes[state.currentScene];
+  if (!scene) { console.error('Sahne bulunamadı:', state.currentScene); return; }
+
+  // Görsel
+  const img = unitImages[scene.unit] || unitImages['NİZAMİYE'];
+  document.getElementById('scene-img').style.backgroundImage =
+    `linear-gradient(180deg, rgba(2,6,23,0) 30%, rgba(2,6,23,0.95) 100%), url('${img}')`;
+
+  document.getElementById('loc-tag').textContent = `LOKASYON: ${scene.loc}`;
+  document.getElementById('chapter-tag').textContent = `BÖLÜM ${scene.chapter} — ${scene.title}`;
+  document.getElementById('story-title').textContent = `BÖLÜM ${scene.chapter}: ${scene.title}`;
+  document.getElementById('story-text').textContent = scene.text;
+
+  const totalScenes = Object.keys(scenes).length;
+  const currentIdx = state.visited.length + 1;
+  document.getElementById('step-val').textContent = `${currentIdx} / ${totalScenes}`;
+
+  // Seçimler
+  const cc = document.getElementById('choice-container');
+  cc.innerHTML = '';
+  scene.choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+
+    // Envanter kontrolü
+    let disabled = false;
+    let badge = '';
+    if (c.useInv) {
+      if (c.useInv.loto && state.inventory.loto < c.useInv.loto) {
+        disabled = true; badge = ' <span class="badge bg-red-900 text-red-300">LOTO YOK</span>';
+      }
+      if (c.useInv.ppe && state.inventory.ppe < c.useInv.ppe) {
+        disabled = true; badge = ' <span class="badge bg-red-900 text-red-300">PPE YOK</span>';
+      }
+    }
+
+    btn.innerHTML = `<span>${c.text}</span>${badge}`;
+    btn.disabled = disabled;
+    if (!disabled) btn.onclick = () => handleChoice(c, scene);
+    cc.appendChild(btn);
+  });
+
+  updateBars();
+  updateInventoryUI();
+  saveGame(true); // sessiz kayıt
+}
+
+function handleChoice(choice, scene) {
+  const imp = choice.impact;
+  state.safety     = clamp(state.safety + (imp.s||0), 0, 100);
+  state.progress   = clamp(state.progress + (imp.p||0), 0, 100);
+  state.legal      = clamp(state.legal + (imp.l||0), 0, 100);
+  state.reputation = clamp(state.reputation + (imp.r||0), 0, 100);
+  state.fatigue    = clamp(state.fatigue + (imp.f||0), 0, 100);
+
+  // Envanter tüket
+  if (choice.useInv) {
+    if (choice.useInv.loto) state.inventory.loto = Math.max(0, state.inventory.loto - choice.useInv.loto);
+    if (choice.useInv.ppe)  state.inventory.ppe  = Math.max(0, state.inventory.ppe  - choice.useInv.ppe);
+  }
+
+  // İyi/Kötü sayaç
+  if (choice.feedback) {
+    if (choice.feedback.type === 'good') state.goodCalls++;
+    if (choice.feedback.type === 'bad')  state.badCalls++;
+  }
+  if (choice.critical) state.criticalErrors.push({ scene: scene.title, msg: choice.feedback?.msg });
+
+  state.visited.push(state.currentScene);
+  addLog(choice.text, imp);
+
+  // Feedback
+  if (choice.feedback) {
+    showToast(choice.feedback.type, choice.feedback.title, choice.feedback.msg);
+  }
+
+  // Bitiş kontrolleri
+  if (state.safety <= 0)   return endGame('death');
+  if (state.legal >= 100)  return endGame('legal');
+  if (state.progress <= 0) return endGame('project');
+
+  // Bir sonraki sahne
+  if (choice.next === 'END') return endGame('finish');
+  state.currentScene = choice.next;
+  renderScene();
+}
+
+/* ========================================================
+   ENDING
+   ======================================================== */
+function endGame(kind) {
+  let title, color, msg, icon;
+
+  if (kind === 'death') {
+    title = "ÖLÜMCÜL İŞ KAZASI";
+    icon = "💀"; color = "bg-red-950 border-red-500";
+    msg = "Güvenlik endeksi sıfırlandı. Bir veya birden fazla çalışan hayatını kaybetti. Yargı süreci başladı, proje süresiz askıya alındı.";
+  } else if (kind === 'legal') {
+    title = "YASAL DURDURMA";
+    icon = "⚖️"; color = "bg-yellow-950 border-yellow-500";
+    msg = "Çalışma ve Sosyal Güvenlik Bakanlığı müfettişi tespit ettiği uygunsuzluklar nedeniyle sahayı mühürledi. Erdemir Mühendislik resmi süreçle karşı karşıya.";
+  } else if (kind === 'project') {
+    title = "PROJE TIKANMASI";
+    icon = "🚫"; color = "bg-orange-950 border-orange-500";
+    msg = "Aşırı temkin ve gereksiz durdurmalar nedeniyle proje takvimi tamamen çöktü. Müteahhit sözleşme feshi talep ediyor.";
+  } else {
+    // FINAL BAŞARI - skora göre derece
+    const total = state.safety + state.reputation - state.legal + state.progress;
+    if (total >= 280 && state.criticalErrors.length === 0) {
+      title = "MÜKEMMEL DENETİM";
+      icon = "🏆"; color = "bg-emerald-950 border-emerald-500";
+      msg = "Bütün denetim sürecini örnek bir profesyonellikle tamamladın. İSG müdürü seni tebrik etti, müteahhit firma da seni İSG referansı olarak göstermek istiyor.";
+    } else if (total >= 200) {
+      title = "BAŞARILI DENETİM";
+      icon = "✅"; color = "bg-green-950 border-green-500";
+      msg = "Vardiyayı sağlam bir performansla bitirdin. Birkaç ufak hata oldu ama kritik bir kaza yaşanmadı.";
+    } else if (total >= 120) {
+      title = "GEÇERLİ DENETİM";
+      icon = "⚠️"; color = "bg-yellow-900 border-yellow-500";
+      msg = "Vardiya tamamlandı. Birden fazla riskli karar verdin, ileride benzer durumlarda daha sıkı durman gerekecek.";
+    } else {
+      title = "DENETİM ZAYIF";
+      icon = "❌"; color = "bg-red-900 border-red-500";
+      msg = "Denetimi tamamladın ama performans yetersiz. İSG müdürü seninle birebir görüşme talep etti.";
+    }
+  }
+
+  showReport(title, icon, color, msg);
+}
+
+function showReport(title, icon, color, msg) {
+  const root = document.getElementById('game-root');
+  const total = state.safety + state.reputation - state.legal + state.progress;
+  const badges = [];
+  if (state.criticalErrors.length === 0) badges.push({ t: "Kritik Hata Yok", c: "bg-green-600" });
+  if (state.goodCalls >= 15) badges.push({ t: "Disiplinli Denetçi", c: "bg-blue-600" });
+  if (state.badCalls <= 3)   badges.push({ t: "Sağlam Karar", c: "bg-purple-600" });
+  if (state.safety >= 90)    badges.push({ t: "Sıfır Toleranslı", c: "bg-emerald-600" });
+  if (state.reputation >= 80) badges.push({ t: "Saha Lideri", c: "bg-cyan-600" });
+  if (state.legal <= 10)     badges.push({ t: "Yasa Uyumlu", c: "bg-teal-600" });
+
+  const criticalListHTML = state.criticalErrors.length
+    ? state.criticalErrors.map(e => `<li class="text-red-300 text-sm">⚠ ${e.scene}: ${e.msg}</li>`).join('')
+    : '<li class="text-green-400 text-sm">✅ Bu vardiyada hiçbir kritik hata yapılmadı.</li>';
+
+  root.innerHTML = `
+    <div class="max-w-4xl mx-auto py-8 px-4">
+      <div class="${color} border-2 rounded-2xl p-8 text-center mb-6">
+        <div class="text-7xl mb-4">${icon}</div>
+        <h1 class="text-4xl font-bold text-white mb-3">${title}</h1>
+        <p class="text-slate-200 max-w-2xl mx-auto">${msg}</p>
+      </div>
+
+      <div class="glass p-6 rounded-2xl mb-6">
+        <h2 class="text-amber-500 text-sm font-bold mb-4 tracking-widest mono">📊 DENETİM KARNESİ</h2>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div class="bg-slate-800/60 p-4 rounded-xl text-center">
+            <p class="text-[10px] text-slate-400 mono">GÜVENLİK</p>
+            <p class="text-3xl font-bold text-green-400 mono">${state.safety}</p>
+          </div>
+          <div class="bg-slate-800/60 p-4 rounded-xl text-center">
+            <p class="text-[10px] text-slate-400 mono">PROJE</p>
+            <p class="text-3xl font-bold text-blue-400 mono">${state.progress}</p>
+          </div>
+          <div class="bg-slate-800/60 p-4 rounded-xl text-center">
+            <p class="text-[10px] text-slate-400 mono">YASAL RİSK</p>
+            <p class="text-3xl font-bold text-yellow-500 mono">${state.legal}</p>
+          </div>
+          <div class="bg-slate-800/60 p-4 rounded-xl text-center">
+            <p class="text-[10px] text-slate-400 mono">İTİBAR</p>
+            <p class="text-3xl font-bold text-cyan-400 mono">${state.reputation}</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 mb-4">
+          <div class="bg-green-950 p-3 rounded text-center">
+            <p class="text-[10px] text-slate-400 mono">DOĞRU KARAR</p>
+            <p class="text-2xl font-bold text-green-400 mono">${state.goodCalls}</p>
+          </div>
+          <div class="bg-red-950 p-3 rounded text-center">
+            <p class="text-[10px] text-slate-400 mono">HATALI KARAR</p>
+            <p class="text-2xl font-bold text-red-400 mono">${state.badCalls}</p>
+          </div>
+          <div class="bg-purple-950 p-3 rounded text-center">
+            <p class="text-[10px] text-slate-400 mono">TOPLAM SKOR</p>
+            <p class="text-2xl font-bold text-purple-300 mono">${total}</p>
+          </div>
+        </div>
+        <p class="text-[10px] text-slate-500 mono mb-2">ROZETLER</p>
+        <div class="flex flex-wrap gap-2 mb-4">
+          ${badges.length ? badges.map(b => `<span class="${b.c} text-white text-xs font-bold px-3 py-1.5 rounded-full">${b.t}</span>`).join('') : '<span class="text-slate-500 text-xs">Bu vardiyada rozet kazanılmadı.</span>'}
+        </div>
+      </div>
+
+      <div class="glass p-6 rounded-2xl mb-6">
+        <h2 class="text-red-400 text-sm font-bold mb-4 tracking-widest mono">⚠ KRİTİK HATALAR</h2>
+        <ul class="space-y-2">${criticalListHTML}</ul>
+      </div>
+
+      <div class="text-center">
+        <button onclick="resetGame()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-10 py-3 rounded-full transition mono">↻ YENİ VARDİYA BAŞLAT</button>
+      </div>
+    </div>`;
+
+  localStorage.removeItem('isgSave_v2');
+}
+
+/* ========================================================
+   SAVE/LOAD
+   ======================================================== */
+function saveGame(silent) {
+  try {
+    localStorage.setItem('isgSave_v2', JSON.stringify(state));
+    if (!silent) showToast('good', 'Kaydedildi', 'Oyun durumun tarayıcına kaydedildi.');
+  } catch(e) { /* localStorage yoksa sessiz */ }
+}
+
+function loadGame() {
+  try {
+    const s = localStorage.getItem('isgSave_v2');
+    if (s) {
+      state = JSON.parse(s);
+      return true;
+    }
+  } catch(e) {}
+  return false;
+}
+
+function resetGame() {
+  localStorage.removeItem('isgSave_v2');
+  location.reload();
+}
+
+/* ========================================================
+   INIT
+   ======================================================== */
+window.onload = () => {
+  if (loadGame() && state.currentScene && scenes[state.currentScene]) {
+    showToast('neutral', 'Kayıt yüklendi', 'Önceki vardiyadan devam ediliyor.');
+  } else {
+    state = JSON.parse(JSON.stringify(initialState));
+  }
+  renderScene();
+};
+</script>
+</body>
+</html>
